@@ -9,9 +9,17 @@ const state = {
   expression:   '',    // text shown in the expression row
 };
 
+// ── History ────────────────────────────────────────────────────────────────
+const calcHistory = JSON.parse(localStorage.getItem('calcHistory') || '[]');
+
 // ── DOM refs ──────────────────────────────────────────────────────────────
-const resultEl     = document.getElementById('result');
-const expressionEl = document.getElementById('expression');
+const resultEl       = document.getElementById('result');
+const expressionEl   = document.getElementById('expression');
+const historyPanel   = document.getElementById('history-panel');
+const historyList    = document.getElementById('history-list');
+const historyToggle  = document.getElementById('history-toggle');
+const historyClose   = document.getElementById('history-close');
+const historyClear   = document.getElementById('history-clear');
 
 // ── Helpers ───────────────────────────────────────────────────────────────
 function format(num) {
@@ -37,6 +45,53 @@ function setExpression(text) {
 
 function operatorSymbol(op) {
   return { '+': '+', '-': '−', '*': '×', '/': '÷' }[op] ?? op;
+}
+
+// ── History helpers ────────────────────────────────────────────────────────
+function renderHistory() {
+  historyList.innerHTML = '';
+  if (calcHistory.length === 0) {
+    const empty = document.createElement('li');
+    empty.className = 'history-empty';
+    empty.textContent = 'No history yet';
+    historyList.appendChild(empty);
+    return;
+  }
+  // Show most recent first
+  [...calcHistory].reverse().forEach(entry => {
+    const li = document.createElement('li');
+    li.className = 'history-item';
+    li.innerHTML = `
+      <div class="history-item-expr">${entry.expr}</div>
+      <div class="history-item-result">${entry.result}</div>
+    `;
+    li.addEventListener('click', () => {
+      // Load the result into the calculator
+      state.current    = entry.result;
+      state.justEvaled = true;
+      state.expression = '';
+      state.previous   = null;
+      state.operator   = null;
+      setDisplay(state.current);
+      setExpression('');
+      document.querySelectorAll('.btn-operator').forEach(b => b.classList.remove('active'));
+      // Close history panel
+      historyPanel.classList.remove('open');
+    });
+    historyList.appendChild(li);
+  });
+}
+
+function saveHistory() {
+  localStorage.setItem('calcHistory', JSON.stringify(calcHistory));
+  renderHistory();
+}
+
+function addToHistory(expr, result) {
+  calcHistory.push({ expr, result });
+  // Keep only the last 10
+  if (calcHistory.length > 10) calcHistory.shift();
+  saveHistory();
 }
 
 // ── Core logic ────────────────────────────────────────────────────────────
@@ -122,6 +177,11 @@ function handleEquals() {
   setExpression(expr);
   setDisplay(result);
 
+  // Save to history (only if not an error)
+  if (result !== 'Error') {
+    addToHistory(expr, result);
+  }
+
   state.current    = result;
   state.previous   = null;
   state.operator   = null;
@@ -160,6 +220,20 @@ function reset() {
   document.querySelectorAll('.btn-operator').forEach(b => b.classList.remove('active'));
 }
 
+// ── History panel event wiring ─────────────────────────────────────────────
+historyToggle.addEventListener('click', () => {
+  historyPanel.classList.toggle('open');
+});
+
+historyClose.addEventListener('click', () => {
+  historyPanel.classList.remove('open');
+});
+
+historyClear.addEventListener('click', () => {
+  calcHistory.length = 0;
+  saveHistory();
+});
+
 // ── Event wiring ──────────────────────────────────────────────────────────
 document.querySelector('.buttons').addEventListener('click', e => {
   const btn = e.target.closest('.btn');
@@ -192,6 +266,7 @@ document.addEventListener('keydown', e => {
   else if (key === 'Escape')          { handleClear(); }
   else if (key === 'Backspace')       { handleBackspace(); }
   else if (key === '%')               { handlePercent(); }
+  else if (key === 'h' || key === 'H') { historyPanel.classList.toggle('open'); }
 });
 
 function handleBackspace() {
@@ -206,7 +281,6 @@ function handleBackspace() {
 
 // Flash the corresponding button on keyboard press
 function flashKey(key) {
-  const map = { '+': '+', '-': '-', '*': '*', '/': '/', '=': null };
   let btn;
   if (key === '=') {
     btn = document.querySelector('[data-action="equals"]');
@@ -221,3 +295,6 @@ function flashKey(key) {
   btn.classList.add('pressed');
   setTimeout(() => btn.classList.remove('pressed'), 120);
 }
+
+// ── Init ──────────────────────────────────────────────────────────────────
+renderHistory();
